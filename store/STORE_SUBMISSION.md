@@ -1,6 +1,6 @@
 # 上架 Microsoft Edge 加载项商店 · 提交套件
 
-> 扩展：**JohnChen聚合搜索起始页** ｜ 版本：`0.1.0` ｜ 商店包：`store/startpage-edge-0.1.0.zip`
+> 扩展：**JohnChen聚合搜索起始页** ｜ 版本：`0.1.1` ｜ 商店包：`store/startpage-edge-0.1.1.zip`
 
 ---
 
@@ -8,11 +8,10 @@
 
 - **Edge 加载项商店没有公开的提交 API**，发布只能在 **Microsoft Partner Center** 网页后台手动完成，必须用**你自己的微软账号**登录。
 - 注册 Partner Center（Edge 计划）**免费**。
-- 本 `store/` 目录已备好：**商店包 zip、300×300 Logo、推荐图**；下面的**文案可直接复制粘贴**。
-- 剩下只有 **3 件只能你本人做的事**：
+- 本 `store/` 目录已备好：**0.1.1 商店包 zip、300×300 Logo、推荐图、4 张 1280×800 真实截图**；下面的**文案可直接复制粘贴**。
+- 剩下只有 **2 件只能你本人做的事**：
   1. 注册并登录 Partner Center；
-  2. 补 **≥1 张真实截图**（1280×800 或 640×480）；
-  3. 把 `store/` 推到 GitHub 后，用 `PRIVACY.md` 的链接作为**隐私政策 URL**。
+  2. 在提交页按第 3、4 节填入文案与权限声明，上传 `store/` 内资产并提交审核。
 
 ---
 
@@ -20,16 +19,16 @@
 
 | 项目 | 位置 | 状态 | 要求 |
 |---|---|---|---|
-| 扩展包 | `store/startpage-edge-0.1.0.zip` | ✅ 已生成 | manifest 在压缩包根目录 |
+| 扩展包 | `store/startpage-edge-0.1.1.zip` | ✅ 已生成 | manifest 在压缩包根目录 |
 | manifest 合规 | `.output/edge-mv3/manifest.json` | ✅ MV3 / CSP `script-src 'self'` / 无远程代码 | — |
 | 128 图标 | `public/icon/128.png` | ✅ | 已在 manifest 声明 |
 | 商店 Logo | `store/logo-300.png` | ✅ | 300×300 PNG |
 | 小推荐图（可选） | `store/tile-440x280.png` | ✅ | 440×280 |
 | 大推荐图（可选） | `store/tile-1400x560.png` | ✅ | 1400×560 |
-| 截图 | — | ❌ **待你截取** | ≥1 张，1280×800 或 640×480，PNG/JPG |
-| 隐私政策 URL | `store/PRIVACY.md` | ⏳ 推送后可用 | 需公网可访问 |
+| 截图 | `store/screenshot-*.png` | ✅ 已备好 4 张 | 1280×800 PNG，真实扩展界面 |
+| 隐私政策 URL | `store/PRIVACY.md` | ✅ 已推送 | 需公网可访问 |
 | 支持 / 官网 | — | ✅ | `https://github.com/JohnChen30/startpage-edge` |
-| 开发者账号 | Partner Center | ❌ **需你注册** | 微软账号，免费 |
+| 开发者账号 | Partner Center | ❌ **需你注册/登录** | 微软账号，免费 |
 
 ---
 
@@ -55,7 +54,7 @@
 ### 2.2 提交扩展
 
 1. 注册验证通过后，进 Partner Center → **Microsoft Edge** → **新建扩展**。
-2. 上传 `store/startpage-edge-0.1.0.zip`（名称/版本自动读取 manifest）。
+2. 上传 `store/startpage-edge-0.1.1.zip`（名称/版本自动读取 manifest）。
 3. 按第 3 节填 Store listing，上传 `store/logo-300.png` 与 ≥1 张真实截图。
 4. 按第 4 节填权限与数据声明。
 5. 提交审核（一般 **1–7 个工作日**）。
@@ -83,11 +82,12 @@
   JohnChen 聚合搜索起始页会把 Edge 的新标签页替换成干净利落的搜索起始页，集多引擎搜索、本地搜索推荐、快捷方式与收藏夹于一体，打开新标签页即可开始工作。
 
   功能亮点：
-  • 多引擎聚合搜索 —— 必应、谷歌、百度、DeepSeek、通义千问、哔哩哔哩、YouTube、小红书等，一键切换，回车即搜。
+  • 多引擎聚合搜索 —— 必应、谷歌、百度、DeepSeek、通义千问、哔哩哔哩、YouTube、小红书、知乎、网易翻译、豆瓣全站等，一键切换，回车即搜。
+  • 引擎栏可拖拽排序 —— 拖到分割线下方即可隐藏，内置引擎不会被误删；可切换「显示名字」。
   • 本地搜索推荐 —— 输入时在本地给出建议，不把输入内容发往第三方建议接口。
-  • 快捷方式网格 —— 自定义常用网站，支持拖拽排序、分区管理，图标自动获取。
+  • 快捷方式网格 —— 自定义常用网站，支持拖拽排序、分区管理，图标可上传或从链接导入。
   • 收藏夹弹窗 —— 只读展示 Edge 书签，快速跳转，绝不修改或上传。
-  • 每日壁纸 —— 自动同步必应每日壁纸，可调模糊 / 亮度 / 遮罩。
+  • 每日壁纸 —— 自动同步必应每日壁纸，可调模糊 / 亮度 / 遮罩，深色主题自带半透明遮罩。
   • 深色 / 浅色主题、可调快捷方式尺寸、数据导入导出。
 
   隐私优先：
@@ -128,11 +128,12 @@
   This extension replaces the Edge new tab with a clean start page that combines multi-engine search, local search suggestions, shortcut tiles and a bookmark popup. Open a new tab and start working immediately.
 
   Highlights:
-  • Multi-engine search — Bing, Google, Baidu, DeepSeek, Qwen, Bilibili, YouTube, Xiaohongshu and more. Switch with one click, press Enter to search.
+  • Multi-engine search — Bing, Google, Baidu, DeepSeek, Qwen, Bilibili, YouTube, Xiaohongshu, Zhihu, NetEase Translate and Douban. Switch with one click, press Enter to search.
+  • Drag-to-reorder engine bar — drag an engine below the divider to hide it; built-in engines cannot be deleted; optional name labels.
   • Local suggestions — suggestions are generated locally; your keystrokes are not sent to any third-party suggestion API.
-  • Shortcut grid — add your favorite sites, drag to reorder, organize into sections; icons are fetched automatically.
+  • Shortcut grid — add your favorite sites, drag to reorder, organize into sections; icons can be uploaded or imported from a link.
   • Bookmark popup — read-only access to your Edge bookmarks for quick navigation. Never modified, never uploaded.
-  • Daily wallpaper — syncs Bing's daily wallpaper, with adjustable blur, brightness and mask.
+  • Daily wallpaper — syncs Bing's daily wallpaper, with adjustable blur, brightness and mask; dark theme includes a translucent mask.
   • Dark/light themes, adjustable shortcut size, data import/export.
 
   Privacy first:
@@ -164,22 +165,23 @@
 - **Data usage / 数据使用**：不收集、不传输任何个人信息；无遥测、无广告、无第三方分析。
 - **第三方服务说明**（如审核问询可直接回复）：
   ```
-  扩展仅为显示搜索引擎 Logo 向 a.favicon.im 请求图标，仅发送引擎域名（如 bing.com），不发送任何用户数据、搜索内容或标识符。
+  搜索引擎 Logo 已改为随包分发的内联 SVG；仅 DeepSeek / 千问等少数引擎在需要原图时回退请求 a.favicon.im，只发送引擎域名（如 deepseek.com），不发送任何用户数据、搜索内容或标识符。用户也可自行从链接导入快捷方式图标，该请求仅由用户主动触发。
   ```
 
 ---
 
-## 5. 截图（你必须自己截）
+## 5. 截图（已备好，直接上传）
 
-要求：**≥1 张**，尺寸 **1280×800** 或 **640×480**，PNG/JPG，内容需真实反映界面（不要用合成图冒充，否则易被拒）。
+以下截图均来自真实扩展页面（CDP 截取后统一裁剪为 1280×800）：
 
-建议截 3 张：① 搜索主界面（含多引擎栏）② 快捷方式/分区网格 ③ 设置面板。
+| 文件 | 内容 |
+|---|---|
+| `store/screenshot-1-main.png` | 搜索主界面：引擎图标在上、毛玻璃底色、默认不显示名称 |
+| `store/screenshot-2-settings.png` | 设置面板：搜索引擎拖拽排序与隐藏分割线 |
+| `store/screenshot-3-icon-import.png` | 快捷方式「从链接导入图标」 |
+| `store/screenshot-4-dark.png` | 深色主题与壁纸半透明遮罩 |
 
-步骤：
-1. Edge 打开 `edge://extensions` → 开启**开发人员模式** → **加载解压的扩展** → 选择 `.output/edge-mv3` 目录。
-2. 打开新标签页。
-3. 把窗口调到 1280×800（`Win + Shift + S` 截图，或开发者工具设备模拟）。
-4. 保存 PNG，依次上传。
+要求：**≥1 张**，尺寸 **1280×800** 或 **640×480**，PNG/JPG。上述 4 张均符合。
 
 ---
 
@@ -199,9 +201,9 @@
 ## 7. 提交前 Checklist
 
 - [ ] Partner Center 已注册并登录
-- [ ] 上传 `store/startpage-edge-0.1.0.zip`
+- [ ] 上传 `store/startpage-edge-0.1.1.zip`
 - [ ] Store listing 各字段已填（第 3 节）
-- [ ] 上传 `store/logo-300.png` 与 ≥1 张真实截图
+- [ ] 上传 `store/logo-300.png` 与 `store/screenshot-*.png`（≥1 张）
 - [ ] 隐私政策 URL 可匿名访问
 - [ ] 权限/数据声明已填（第 4 节）
 - [ ] 点击提交，等待审核（1–7 工作日）

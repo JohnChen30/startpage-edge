@@ -17,6 +17,7 @@
   import SvgIcon from './SvgIcon.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import { shortcutsStore } from '../stores/shortcuts';
+  import { probeImageUrl } from '../lib/favicon';
   import { settingsStore } from '../stores/settings';
   import { uiStore } from '../stores/ui';
   import { sortable } from '../lib/sortable';
@@ -97,14 +98,28 @@
     menu = { x: event.clientX, y: event.clientY, target: shortcut };
   }
 
-  // ── 重命名 / 改网址：用轻量内联对话框 ──
-  type EditField = 'name' | 'url';
+  // ── 重命名 / 改网址 / 从链接导入图标：同一套轻量内联对话框 ──
+  type EditField = 'name' | 'url' | 'iconurl';
   let editing = $state<{ shortcut: Shortcut; field: EditField } | null>(null);
   let editValue = $state('');
 
+  function editTitle(field: EditField): string {
+    if (field === 'name') return '修改名字';
+    if (field === 'url') return '修改网址';
+    return '从链接导入图标';
+  }
+
   function beginEdit(shortcut: Shortcut, field: EditField) {
     editing = { shortcut, field };
-    editValue = field === 'name' ? shortcut.name : shortcut.url;
+    editValue =
+      field === 'name'
+        ? shortcut.name
+        : field === 'url'
+          ? shortcut.url
+          : // 已经是链接图标时回填当前链接，方便微调
+            shortcut.icon.startsWith('url:')
+            ? shortcut.icon.slice(4)
+            : '';
     menu = null;
   }
 
@@ -114,6 +129,33 @@
     const value = editValue.trim();
     editing = null;
     if (!value) return;
+
+    if (field === 'iconurl') {
+      // 省略协议的写法（//host/x.png）按 https 补全，其余必须是 http(s) 或 data:image
+      const href = value.startsWith('//') ? `https:${value}` : value;
+      if (!/^(?:https?:\/\/|data:image\/)/i.test(href)) {
+        uiStore
+          .getState()
+          .toast('请填写图片链接（以 http:// 或 https:// 开头）', 'error');
+        return;
+      }
+      uiStore.getState().toast('正在导入图标…', 'info', 1400);
+      // 先探一次：图床常对 404 返回 HTML，只看状态码会把网页当图标存进去。
+      // 探测失败就**不动原图标** —— 不能让一次误粘贴清掉用户已有的自定义图标。
+      const ok = await probeImageUrl(href);
+      if (!ok) {
+        uiStore
+          .getState()
+          .toast('该链接无法加载为图片，图标未修改', 'error', 2400);
+        return;
+      }
+      const res = await shortcutsStore
+        .getState()
+        .update(shortcut.id, { icon: `url:${href}` });
+      if (!res.ok) uiStore.getState().toast(res.error, 'error');
+      else uiStore.getState().toast('图标已更新', 'success', 1600);
+      return;
+    }
 
     const res = await shortcutsStore
       .getState()
@@ -348,7 +390,8 @@
       { type: 'separator' },
       { id: 'name', label: '修改名字', icon: 'edit' },
       { id: 'url', label: '修改网址', icon: 'grid' },
-      { id: 'icon', label: '修改图标', icon: 'image' },
+      { id: 'icon', label: '上传本地图标', icon: 'upload' },
+      { id: 'iconurl', label: '从链接导入图标', icon: 'link' },
       { id: 'reficon', label: '恢复自动图标', icon: 'refresh' },
       { type: 'separator' },
       { id: 'import', label: '从收藏夹导入', icon: 'bookmark-plus' },
@@ -374,6 +417,9 @@
         case 'icon':
           pickIcon(target);
           break;
+        case 'iconurl':
+          beginEdit(target, 'iconurl');
+          break;
         case 'reficon':
           void resetIcon(target);
           break;
@@ -395,16 +441,17 @@
     class="inline-dialog"
     role="dialog"
     aria-modal="true"
-    aria-label={editing.field === 'name' ? '修改名字' : '修改网址'}
+    aria-label={editTitle(editing.field)}
   >
     <div class="inline-dialog__panel glass">
-      <h3 class="inline-dialog__title">
-        {editing.field === 'name' ? '修改名字' : '修改网址'}
-      </h3>
+      <h3 class="inline-dialog__title">{editTitle(editing.field)}</h3>
       <input
         class="input"
         bind:value={editValue}
         type="text"
+        placeholder={editing.field === 'iconurl'
+          ? '图片链接，如 https://example.com/icon.png'
+          : ''}
         autofocus
         onkeydown={(e) => {
           if (e.key === 'Enter') {

@@ -137,6 +137,14 @@ export interface SearchEngine {
   icon: string;
   /** 已删除内置引擎的判定：builtin 为 true 时不允许改 id */
   builtin?: boolean;
+  /**
+   * 是否隐藏该引擎。
+   *
+   * 内置引擎不允许删除（删了就找不回排序与自定义设置），
+   * 因此「不想看见它」走隐藏：从起始页引擎栏与设置里的默认引擎选择器消失，
+   * 但仍然留在设置列表中，随时可以拖回可见区。
+   */
+  hidden?: boolean;
   order: number;
 }
 
@@ -266,6 +274,8 @@ export interface Settings {
   shortcutSize: number;
   /** 是否显示快捷方式名字（全局统一开关） */
   shortcutShowNames: boolean;
+  /** 是否在引擎按钮上显示名字（默认关闭，只留图标） */
+  engineShowNames: boolean;
   /**
    * 全局圆角缩放系数（0.5–2.0，默认 1）。
    * 以基准半径（--radius-base）为 1，等比放大 / 缩小

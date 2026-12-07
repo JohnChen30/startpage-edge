@@ -414,6 +414,91 @@
   const sortedModules = $derived([...modules].sort((a, b) => a.order - b.order));
 
   const sortedEngines = $derived([...engines].sort((a, b) => a.order - b.order));
+  /** 分割线以上：起始页真正渲染的引擎 */
+  const visibleEngines = $derived(sortedEngines.filter((e) => !e.hidden));
+  /** 分割线以下：已隐藏的引擎，仍留在这里，随时可以拖回去 */
+  const hiddenEngines = $derived(sortedEngines.filter((e) => e.hidden));
+
+  // ── 引擎排序 / 隐藏：拖拽是主路径，↑↓ 是键盘可达的等价路径 ──
+  let dragId = $state<string | null>(null);
+  let dragOverDivider = $state(false);
+
+  async function persistArrangement(vis: string[], hid: string[]) {
+    // 一次写入「可见顺序 + 隐藏顺序」：分成 reorder + setHidden 两次写，
+    // 中间态会被 storage 订阅回灌，拖拽时列表会闪一下。
+    await enginesStore.getState().arrange(vis, hid);
+  }
+
+  function onDragStart(event: DragEvent, engine: SearchEngine) {
+    dragId = engine.id;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', engine.id);
+    }
+  }
+
+  function draggedId(event: DragEvent): string {
+    return dragId ?? event.dataTransfer?.getData('text/plain') ?? '';
+  }
+
+  /** 落在可见区的某一行：插到它前面（同区重排，或从隐藏区拖回来） */
+  async function onDropOnVisible(event: DragEvent, target: SearchEngine) {
+    event.preventDefault();
+    dragOverDivider = false;
+    const id = draggedId(event);
+    dragId = null;
+    if (!id || id === target.id) return;
+    const vis = visibleEngines.map((e) => e.id).filter((x) => x !== id);
+    const hid = hiddenEngines.map((e) => e.id).filter((x) => x !== id);
+    const at = vis.indexOf(target.id);
+    vis.splice(at < 0 ? vis.length : at, 0, id);
+    await persistArrangement(vis, hid);
+  }
+
+  /** 落在隐藏区的某一行：插到它前面（隐藏区内部重排，或从可见区拖下来隐藏） */
+  async function onDropOnHidden(event: DragEvent, target: SearchEngine) {
+    event.preventDefault();
+    dragOverDivider = false;
+    const id = draggedId(event);
+    dragId = null;
+    if (!id || id === target.id) return;
+    const vis = visibleEngines.map((e) => e.id).filter((x) => x !== id);
+    const hid = hiddenEngines.map((e) => e.id).filter((x) => x !== id);
+    const at = hid.indexOf(target.id);
+    hid.splice(at < 0 ? hid.length : at, 0, id);
+    await persistArrangement(vis, hid);
+  }
+
+  /** 落在分割线上：拖到线下方 == 隐藏 */
+  async function onDropOnDivider(event: DragEvent) {
+    event.preventDefault();
+    dragOverDivider = false;
+    const id = draggedId(event);
+    dragId = null;
+    const target = engines.find((e) => e.id === id);
+    if (!target || target.hidden) return;
+    await enginesStore.getState().setHidden(id, true);
+    uiStore.getState().toast(`已隐藏「${target.name}」`, 'success', 1600);
+  }
+
+  /** 键盘可达的上移 / 下移：只在所属区（可见 / 隐藏）内移动，不会跨线 */
+  async function moveWithinZone(engine: SearchEngine, direction: -1 | 1) {
+    const zone = engine.hidden ? hiddenEngines : visibleEngines;
+    const ids = zone.map((e) => e.id);
+    const from = ids.indexOf(engine.id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    const moved = ids.splice(from, 1)[0];
+    if (moved === undefined) return;
+    ids.splice(to, 0, moved);
+    const vis = engine.hidden ? visibleEngines.map((e) => e.id) : ids;
+    const hid = engine.hidden ? ids : hiddenEngines.map((e) => e.id);
+    await persistArrangement(vis, hid);
+  }
+
+  async function toggleHidden(engine: SearchEngine) {
+    await enginesStore.getState().setHidden(engine.id, !engine.hidden);
+  }
 
   const sortedShortcuts = $derived([...shortcuts].sort((a, b) => a.order - b.order));
 
@@ -914,11 +999,36 @@
           </div>
           <p class="hint">关闭后所有快捷方式只显示图标，界面更干净。</p>
         </section>
+
+        <section class="group">
+          <h3 class="group__title">搜索引擎</h3>
+
+          <div class="row">
+            <span class="row__label">显示名字</span>
+            <button
+              class="switch"
+              class:switch--on={settings.engineShowNames}
+              data-on={settings.engineShowNames}
+              type="button"
+              role="switch"
+              aria-checked={settings.engineShowNames}
+              aria-label="显示搜索引擎名字"
+              onclick={() =>
+                settingsStore
+                  .getState()
+                  .setEngineShowNames(!settings.engineShowNames)}
+            ></button>
+          </div>
+          <p class="hint">
+            默认关闭：引擎栏只显示图标，按钮更紧凑，与快捷方式图标区一致。
+            名字仍保留在悬停提示与无障碍标签中。
+          </p>
+        </section>
       {:else if tab === 'search'}
         <section class="group">
           <h3 class="group__title">默认搜索引擎</h3>
           <div class="engine-picker">
-            {#each sortedEngines as engine (engine.id)}
+            {#each visibleEngines as engine (engine.id)}
               <button
                 class="engine-chip"
                 class:engine-chip--active={settings.defaultEngineId === engine.id}
@@ -946,8 +1056,16 @@
           </h3>
 
           <ul class="list-rows">
-            {#each sortedEngines as engine, i (engine.id)}
-              <li class="list-row">
+            {#each visibleEngines as engine, i (engine.id)}
+              <li
+                class="list-row"
+                class:list-row--dragging={dragId === engine.id}
+                draggable="true"
+                ondragstart={(e) => onDragStart(e, engine)}
+                ondragover={(e) => e.preventDefault()}
+                ondrop={(e) => onDropOnVisible(e, engine)}
+                ondragend={() => (dragId = null)}
+              >
                 <span class="list-row__index">{i + 1}</span>
                 <span class="list-row__main">
                   <span class="list-row__title">
@@ -962,44 +1080,123 @@
                     type="button"
                     aria-label="上移"
                     disabled={i === 0}
-                    onclick={() => enginesStore.getState().move(engine.id, -1)}
+                    onclick={() => moveWithinZone(engine, -1)}
                     ><SvgIcon name="arrow-up" size={12} /></button
                   >
                   <button
                     class="mini-btn"
                     type="button"
                     aria-label="下移"
-                    disabled={i === sortedEngines.length - 1}
-                    onclick={() => enginesStore.getState().move(engine.id, 1)}
+                    disabled={i === visibleEngines.length - 1}
+                    onclick={() => moveWithinZone(engine, 1)}
+                    ><SvgIcon name="arrow-down" size={12} /></button
+                  >
+                  {#if !engine.builtin}
+                    <button
+                      class="mini-btn"
+                      type="button"
+                      aria-label="更换图标"
+                      title="更换图标"
+                      onclick={() => pickEngineIcon(engine)}
+                      ><SvgIcon name="image" size={12} /></button
+                    >
+                    <button
+                      class="mini-btn"
+                      type="button"
+                      aria-label="编辑"
+                      onclick={() => beginEngineEdit(engine)}
+                      ><SvgIcon name="edit" size={12} /></button
+                    >
+                    <button
+                      class="mini-btn mini-btn--danger"
+                      type="button"
+                      aria-label="删除"
+                      disabled={engines.length <= ENGINE_LIMITS.min}
+                      onclick={() => removeEngine(engine)}
+                      ><SvgIcon name="trash" size={12} /></button
+                    >
+                  {/if}
+                </span>
+              </li>
+            {/each}
+
+            <!-- 分割线：拖到线下方就隐藏，拖回线上方就恢复 -->
+            <li
+              class="engine-drop-divider"
+              class:engine-drop-divider--active={dragOverDivider}
+              ondragover={(e) => {
+                e.preventDefault();
+                dragOverDivider = true;
+              }}
+              ondragleave={() => (dragOverDivider = false)}
+              ondrop={(e) => onDropOnDivider(e)}
+            >
+              <span class="engine-drop-divider__line" aria-hidden="true"></span>
+              <span class="engine-drop-divider__hint">
+                拖到这条线下方即隐藏；拖回上方即恢复显示
+              </span>
+            </li>
+
+            {#each hiddenEngines as engine (engine.id)}
+              <li
+                class="list-row list-row--hidden"
+                class:list-row--dragging={dragId === engine.id}
+                draggable="true"
+                ondragstart={(e) => onDragStart(e, engine)}
+                ondragover={(e) => e.preventDefault()}
+                ondrop={(e) => onDropOnHidden(e, engine)}
+                ondragend={() => (dragId = null)}
+              >
+                <span class="list-row__index">–</span>
+                <span class="list-row__main">
+                  <span class="list-row__title">
+                    {engine.name}
+                    <em class="tag tag--muted">已隐藏</em>
+                  </span>
+                  <code class="list-row__sub">{engine.urlTemplate}</code>
+                </span>
+                <span class="list-row__ops">
+                  <button
+                    class="mini-btn"
+                    type="button"
+                    aria-label="上移"
+                    onclick={() => moveWithinZone(engine, -1)}
+                    ><SvgIcon name="arrow-up" size={12} /></button
+                  >
+                  <button
+                    class="mini-btn"
+                    type="button"
+                    aria-label="下移"
+                    onclick={() => moveWithinZone(engine, 1)}
                     ><SvgIcon name="arrow-down" size={12} /></button
                   >
                   <button
                     class="mini-btn"
                     type="button"
-                    aria-label="更换图标"
-                    title="更换图标"
-                    onclick={() => pickEngineIcon(engine)}
-                    ><SvgIcon name="image" size={12} /></button
+                    aria-label="显示"
+                    title="重新显示"
+                    onclick={() => toggleHidden(engine)}
+                    ><SvgIcon name="eye" size={12} /></button
                   >
-                  <button
-                    class="mini-btn"
-                    type="button"
-                    aria-label="编辑"
-                    onclick={() => beginEngineEdit(engine)}
-                    ><SvgIcon name="edit" size={12} /></button
-                  >
-                  <button
-                    class="mini-btn mini-btn--danger"
-                    type="button"
-                    aria-label="删除"
-                    disabled={sortedEngines.length <= ENGINE_LIMITS.min}
-                    onclick={() => removeEngine(engine)}
-                    ><SvgIcon name="trash" size={12} /></button
-                  >
+                  {#if !engine.builtin}
+                    <button
+                      class="mini-btn mini-btn--danger"
+                      type="button"
+                      aria-label="删除"
+                      disabled={engines.length <= ENGINE_LIMITS.min}
+                      onclick={() => removeEngine(engine)}
+                      ><SvgIcon name="trash" size={12} /></button
+                    >
+                  {/if}
                 </span>
               </li>
             {/each}
           </ul>
+
+          <p class="hint">
+            按住任意一行可拖动排序；拖到分割线下方即隐藏（内置引擎只能这样收起，不能删除）。
+            隐藏的引擎不会出现在起始页引擎栏与默认引擎选择器中，随时可以拖回来。
+          </p>
 
           <button
             class="btn btn--primary"
@@ -1868,6 +2065,66 @@
     align-items: center;
     gap: 2px;
     flex: none;
+  }
+
+  /* 可拖拽的行：光标提示 + 拖起时半透明，明确「这一行正在被搬走」 */
+  .list-row[draggable='true'] {
+    cursor: grab;
+  }
+
+  .list-row--dragging {
+    opacity: 0.45;
+    cursor: grabbing;
+  }
+
+  /* 隐藏区：整行压暗，与可见区形成明确的「下线」观感 */
+  .list-row--hidden {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+
+  .list-row--hidden .list-row__title,
+  .list-row--hidden .list-row__sub {
+    color: var(--text-secondary);
+  }
+
+  .tag--muted {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--line) 70%, transparent);
+  }
+
+  /* ── 隐藏分割线 ──
+     既是视觉分界，也是拖拽落点：拖到线上 / 线下方 = 隐藏。 */
+  .engine-drop-divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 4px;
+    margin: 2px 0;
+    border-radius: var(--radius-md);
+    border: 1px dashed transparent;
+    transition:
+      border-color var(--dur-fast) var(--ease-soft),
+      background-color var(--dur-fast) var(--ease-soft);
+  }
+
+  .engine-drop-divider--active {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .engine-drop-divider__line {
+    width: 100%;
+    height: 1px;
+    background: var(--line);
+  }
+
+  .engine-drop-divider__hint {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    text-align: center;
   }
 
   .tag {

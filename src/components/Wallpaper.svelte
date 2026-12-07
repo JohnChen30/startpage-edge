@@ -292,7 +292,8 @@
   </div>
 {/if}
 
-<div class="wallpaper-mask" aria-hidden="true"></div>
+<!-- data-wallpaper-type 供全局样式做「默认壁纸在深色下压暗」的条件判断 -->
+<div class="wallpaper-mask" data-wallpaper-type={wallpaper.type} aria-hidden="true"></div>
 
 <style>
   .wallpaper-base {

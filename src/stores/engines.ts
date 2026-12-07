@@ -43,6 +43,16 @@ export interface EnginesState {
   remove(id: string): Promise<Result<void>>;
   move(id: string, direction: -1 | 1): Promise<void>;
   reorder(orderedIds: string[]): Promise<void>;
+  /**
+   * 一次性提交「可见区顺序 + 隐藏区顺序」。
+   *
+   * 设置面板的拖拽排序与「拖过分隔线隐藏 / 拖回可见区显示」是同一个手势，
+   * 落库必须是**一次写入** —— 分成 reorder + setHidden 两次写，
+   * 中间态会被 storage 订阅回灌，拖拽过程中列表会闪一下。
+   */
+  arrange(visibleIds: string[], hiddenIds: string[]): Promise<void>;
+  /** 单个引擎的隐藏状态（内置引擎的唯一「下线」方式） */
+  setHidden(id: string, hidden: boolean): Promise<void>;
   setDefault(id: string): Promise<void>;
   reset(): Promise<void>;
   applyFromStorage(raw: unknown): void;
@@ -144,7 +154,10 @@ export const enginesStore = createStore<EnginesState>((set, get) => ({
 
   current() {
     const { settings } = settingsStore.getState();
-    return get().byId(settings.defaultEngineId) ?? get().engines[0];
+    const target = get().byId(settings.defaultEngineId);
+    // 默认引擎被隐藏时，回车仍要能搜：顺延到第一个可见引擎
+    if (target && !target.hidden) return target;
+    return get().engines.find((e) => !e.hidden) ?? get().engines[0];
   },
 
   byId(id) {
@@ -185,6 +198,11 @@ export const enginesStore = createStore<EnginesState>((set, get) => ({
   async update(id, patch) {
     const target = get().byId(id);
     if (!target) return { ok: false, error: '引擎不存在' };
+    // 内置引擎的名称 / URL / 图标由版本同步统一维护，
+    // 界面上也不提供入口；这里再挡一层，避免其它调用路径改出「半自定义」状态。
+    if (target.builtin) {
+      return { ok: false, error: '内置引擎不可修改，如需自定义请新建引擎' };
+    }
     if (patch.urlTemplate !== undefined) {
       if (!isValidUrlTemplate(patch.urlTemplate)) {
         return { ok: false, error: 'URL 模板必须包含 %s 且为 http(s) 地址' };
@@ -201,6 +219,12 @@ export const enginesStore = createStore<EnginesState>((set, get) => ({
   },
 
   async remove(id) {
+    // 内置引擎不允许删除：删掉之后排序、隐藏状态、是否默认这些用户设置
+    // 都会随「重新同步内置表」被抹平，等于把一次误操作变成不可恢复。
+    // 想让它从起始页消失，请用设置里的拖拽把它移到分割线下方（隐藏）。
+    if (get().byId(id)?.builtin) {
+      return { ok: false, error: '内置引擎不能删除，可拖到分割线下方隐藏' };
+    }
     if (get().engines.length <= ENGINE_LIMITS.min) {
       return { ok: false, error: '至少需要保留 1 个搜索引擎' };
     }
@@ -237,6 +261,37 @@ export const enginesStore = createStore<EnginesState>((set, get) => ({
     }
     set({ engines: assignOrder(engines) });
     await persist(get().engines);
+  },
+
+  async arrange(visibleIds, hiddenIds) {
+    const byId = new Map(get().engines.map((e) => [e.id, e]));
+    const hiddenSet = new Set(hiddenIds);
+    const ordered: SearchEngine[] = [];
+    for (const id of [...visibleIds, ...hiddenIds]) {
+      const engine = byId.get(id);
+      if (!engine) continue;
+      // 重建对象而不是就地改：zustand 的浅比较依赖引用变化
+      ordered.push({ ...engine, hidden: hiddenSet.has(id) });
+      byId.delete(id);
+    }
+    // 兜底：传进来的 id 漏了谁（理论上不会），原样接在末尾，避免引擎凭空消失
+    for (const leftover of byId.values()) ordered.push(leftover);
+    set({ engines: assignOrder(ordered) });
+    await persist(get().engines);
+  },
+
+  async setHidden(id, hidden) {
+    const target = get().byId(id);
+    if (!target) return;
+    const engines = get().engines.map((e) => (e.id === id ? { ...e, hidden } : e));
+    set({ engines });
+    await persist(engines);
+    // 隐藏的正好是默认引擎 → 把默认位顺延给第一个可见引擎，
+    // 否则起始页会出现「没有任何按钮是高亮态」的空窗。
+    if (hidden && settingsStore.getState().settings.defaultEngineId === id) {
+      const next = engines.find((e) => !e.hidden);
+      if (next) await settingsStore.getState().setDefaultEngine(next.id);
+    }
   },
 
   async setDefault(id) {

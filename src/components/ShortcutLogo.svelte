@@ -58,17 +58,28 @@
     void (async () => {
       const chain: string[] = [];
 
-      // 1. 用户自定义图标（用户自己上传的，通常足够清晰，排最前）
+      // 1. 用户自定义图标，两种来源都排最前：
+      //    · `url:<href>` —— 从链接导入（http(s) 图片地址或 data:image）
+      //    · 其它非 auto 值 —— 上传到 IndexedDB 的图标 ref
+      // 链接图标是「远程引用」，加载失败时 onError 会自动降级到下面的自动链路，
+      // 因此不会出现破图，只是退回站点自身的 favicon。
       if (shortcut.icon && shortcut.icon !== 'auto') {
-        try {
-          const blob = await getIcon(shortcut.icon);
-          if (blob) {
-            const url = URL.createObjectURL(blob);
-            created.push(url);
-            chain.push(url);
+        const direct = shortcut.icon.startsWith('url:')
+          ? shortcut.icon.slice(4)
+          : '';
+        if (/^(?:https?:\/\/|data:image\/)/i.test(direct)) {
+          chain.push(direct);
+        } else {
+          try {
+            const blob = await getIcon(shortcut.icon);
+            if (blob) {
+              const url = URL.createObjectURL(blob);
+              created.push(url);
+              chain.push(url);
+            }
+          } catch {
+            /* 忽略，继续走自动链路 */
           }
-        } catch {
-          /* 忽略，继续走自动链路 */
         }
       }
 

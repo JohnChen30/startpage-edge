@@ -24,6 +24,8 @@
 
   let engines = $state(enginesStore.getState().engines);
   let defaultEngineId = $state(settingsStore.getState().settings.defaultEngineId);
+  /** 是否显示引擎名字（外观设置里的全局开关，默认关闭 = 只留图标） */
+  let engineShowNames = $state(settingsStore.getState().settings.engineShowNames);
   /** 自定义图标的 objectURL 缓存 */
   let iconUrls = $state<Record<string, string>>({});
 
@@ -68,6 +70,7 @@
     });
     const off2 = settingsStore.subscribe((s) => {
       defaultEngineId = s.settings.defaultEngineId;
+      engineShowNames = s.settings.engineShowNames;
     });
     const off3 = uiStore.subscribe((s) => {
       query = s.searchQuery;
@@ -80,10 +83,14 @@
   });
 
   const sorted = $derived([...engines].sort((a, b) => a.order - b.order));
+  /** 起始页只渲染可见引擎；隐藏的那些留在设置里，随时可以拖回来 */
+  const visible = $derived(sorted.filter((e) => !e.hidden));
+  /** 拖拽排序时要把隐藏区原样带回，否则它们的相对顺序会被打乱 */
+  const hiddenIds = $derived(sorted.filter((e) => e.hidden).map((e) => e.id));
 
   // 加载自定义图标（icon 字段为 IndexedDB ref 时）
   $effect(() => {
-    const list = sorted;
+    const list = visible;
     const known = new Set(Object.keys(iconUrls));
     void (async () => {
       for (const e of list) {
@@ -202,11 +209,12 @@
       onDraggingChange: (v) => (sorting = v),
       onDrop: (fromIndex, toIndex) => {
         const ids = reorderIds(
-          sorted.map((e) => e.id),
+          visible.map((e) => e.id),
           fromIndex,
           toIndex,
         );
-        void enginesStore.getState().reorder(ids);
+        // 一次写入「可见顺序 + 隐藏顺序」，避免中间态被 storage 回灌后闪烁
+        void enginesStore.getState().arrange(ids, hiddenIds);
       },
     });
 
@@ -217,11 +225,12 @@
     bind:this={rootEl}
     class="engines"
     class:engines--sorting={sorting}
+    class:engines--no-names={!engineShowNames}
     role="toolbar"
     aria-label="搜索引擎切换（按住可拖动排序）"
     data-sortable-root
   >
-    {#each sorted as engine (engine.id)}
+    {#each visible as engine (engine.id)}
       {@const view = iconView(engine)}
       <button
         class="engine"
@@ -326,9 +335,10 @@
   .engines {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    /* 纵向按钮：按「顶边」对齐，第二行才不会看起来忽高忽低 */
+    align-items: flex-start;
     justify-content: center;
-    gap: 4px;
+    gap: 6px;
     width: 100%;
     max-width: 100%;
   }
@@ -336,10 +346,14 @@
   .engine {
     position: relative;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 7px;
-    height: 34px;
-    padding: 0 13px 0 10px;
+    justify-content: center;
+    gap: 4px;
+    width: 74px;
+    height: 58px;
+    padding: 7px 6px 6px;
+    text-align: center;
     border-radius: var(--radius-md);
     color: var(--text-secondary);
     /* 拖拽排序：抓取光标；touch-action: none 是让触摸拖拽不被页面滚动抢走 */
@@ -387,39 +401,64 @@
     outline-offset: 1px;
   }
 
-  /* 默认引擎的填充底 —— 用圆角矩形明确区分 */
+  /* 每个引擎按钮的底 —— **常驻**，不是只在悬停 / 选中时才出现。
+     材质与 .glass-tile（快捷方式小方块）、搜索卡片完全同源：
+     同一组 --flex-edge / --glass-milk / --glass-blur，滑块一动一起变。
+     普通引擎压到 0.58 透明度，让一整排按钮有「淡淡的托底」而不抢图标；
+     悬停与默认态直接不透明，形成「选中会变亮」的层次。
+     这就是用户说的「选择之后会变亮的那个大小」—— 底色铺满整颗按钮。 */
   .engine__plate {
     position: absolute;
     inset: 0;
     border-radius: var(--radius-md);
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
+    background-color: transparent;
+    background-image:
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--flex-edge) var(--glass-milk, 9%), transparent),
+        color-mix(in srgb, var(--flex-edge) 4%, transparent)
+      ),
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--flex-edge) 16%, transparent),
+        color-mix(in srgb, var(--flex-edge) 4%, transparent)
+      );
+    border: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     box-shadow:
-      0 1px 2px color-mix(in srgb, var(--shadow) 60%, transparent),
-      inset 0 1px 0 var(--glass-frost);
-    opacity: 0;
-    transform: scale(0.94);
+      inset 0 1px 0 color-mix(in srgb, var(--flex-edge) 42%, transparent),
+      0 2px 6px -2px var(--shadow);
+    opacity: 0.58;
     transition:
-      opacity var(--dur-base) var(--ease-soft),
-      transform var(--dur-base) var(--ease-out),
-      border-color var(--dur-base) var(--ease-soft);
+      opacity var(--dur-fast) var(--ease-soft),
+      border-color var(--dur-fast) var(--ease-soft);
     pointer-events: none;
   }
 
-  .engine:hover .engine__plate {
-    opacity: 0.72;
-    transform: scale(1);
+  /* 不支持 backdrop-filter：退回半透明底色，保证图标仍能看清 */
+  @supports not (backdrop-filter: blur(1px)) {
+    .engine__plate {
+      background-color: var(--glass-surface);
+      background-image: none;
+    }
   }
 
-  /* 默认引擎：填充常驻 + 强调色描边 */
+  .engine:hover .engine__plate {
+    opacity: 1;
+  }
+
+  /* 默认引擎：不透明 + 强调色描边（「当前选中」的那一块最亮） */
   .engine--default .engine__plate {
     opacity: 1;
-    transform: scale(1);
     border-color: color-mix(in srgb, var(--accent) 46%, transparent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--glass-bg));
+    background-image: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent) 24%, transparent),
+      color-mix(in srgb, var(--flex-edge) 6%, transparent)
+    );
     box-shadow:
-      0 1px 2px color-mix(in srgb, var(--shadow) 50%, transparent),
-      inset 0 1px 0 var(--glass-frost),
+      inset 0 1px 0 color-mix(in srgb, var(--flex-edge) 42%, transparent),
+      0 2px 6px -2px var(--shadow),
       0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
   }
 
@@ -459,13 +498,16 @@
 
   .engine__name {
     position: relative;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    line-height: 1.15;
     font-weight: 500;
     white-space: nowrap;
   }
 
   .engine__check {
-    position: relative;
+    position: absolute;
+    top: 4px;
+    right: 4px;
     display: grid;
     place-items: center;
     width: 13px;
@@ -476,18 +518,45 @@
     flex: none;
   }
 
+  /* 纯图标模式（默认）：按钮缩成正方形，名称整体隐藏 —— 
+     不再用「窄屏才隐藏」的规则，因为「要不要看文字」是用户的偏好，不是屏幕的宽度。 */
+  .engines--no-names .engine {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .engines--no-names .engine__name {
+    display: none;
+  }
+
+  .engines--no-names .engine__icon {
+    width: 20px;
+    height: 20px;
+  }
+
   @media (max-width: 560px) {
-    .engine__name {
-      display: none;
+    .engine {
+      width: 64px;
+      height: 54px;
+      padding: 6px 4px 5px;
+      gap: 3px;
     }
 
-    .engine {
-      padding: 0 10px;
-      height: 32px;
+    .engine__name {
+      font-size: 10px;
     }
 
     .engines {
       padding: 5px;
+      gap: 5px;
+    }
+
+    .engines--no-names .engine {
+      width: 38px;
+      height: 38px;
+      padding: 0;
     }
   }
 </style>

@@ -66,15 +66,16 @@ export const DEFAULT_WALLPAPER: WallpaperConfig = {
 // ── 搜索引擎 ────────────────────────────────────────────────
 
 /**
- * 远程 Logo 地址。
+ * 远程 Logo 地址（仅供用户自建引擎 / 自定义图标使用）。
  *
- * ⚠️ 这里**不用** Google 的 `s2/favicons`：该域名在大陆直连会超时，
- * 正是「Logo 一直显示不出来、只剩首字母」的真正原因。
- * 改用 favicon.im —— Cloudflare 边缘节点，大陆可直连，
- * 且 `larger=true` 会返回网站原图（最高 256px），满足高分辨率需求。
+ * ⚠️ 内置引擎**不再使用**任何远程 Logo：
+ *   · favicon.im 这类第三方 favicon 服务在大陆会超时，或在取不到时返回
+ *     它自己的兜底图 —— 表现就是「图标忽然变成另一个站点的 Logo」；
+ *   · 断网 / 离线时远程图直接空掉，只剩首字母。
+ * 现在 11 个内置引擎全部使用 icons.ts 里的内联品牌轮廓（currentColor 单色），
+ * 与必应 / 谷歌 / 百度同源同风格，任何网络状况下都稳定一致。
  *
- * 取不到时由 EngineBar 逐级回退：同名内置品牌图形 → 名称首字母，
- * 因此断网或接口异常都不会出现破图。
+ * 保留这个函数是因为「添加自定义引擎」时仍允许填远程图标地址。
  */
 export const faviconApiUrl = (domain: string): string =>
   `https://a.favicon.im/${domain}?larger=true`;
@@ -112,7 +113,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'deepseek',
     name: 'DeepSeek',
     urlTemplate: 'https://chat.deepseek.com/?q=%s&autosend=1&search=1&thinking=1',
-    icon: faviconApiUrl('deepseek.com'),
+    icon: 'deepseek',
     builtin: true,
     order: 3,
   },
@@ -120,7 +121,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'qwen',
     name: '千问',
     urlTemplate: 'https://www.qianwen.com/?q=%s',
-    icon: faviconApiUrl('qianwen.com'),
+    icon: 'qwen',
     builtin: true,
     order: 4,
   },
@@ -129,7 +130,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'bilibili',
     name: 'B站',
     urlTemplate: 'https://search.bilibili.com/all?keyword=%s',
-    icon: faviconApiUrl('bilibili.com'),
+    icon: 'bilibili',
     builtin: true,
     order: 5,
   },
@@ -137,7 +138,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'youtube',
     name: '油管',
     urlTemplate: 'https://www.youtube.com/results?search_query=%s',
-    icon: faviconApiUrl('youtube.com'),
+    icon: 'youtube',
     builtin: true,
     order: 6,
   },
@@ -145,7 +146,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'xiaohongshu',
     name: '小红书',
     urlTemplate: 'https://www.xiaohongshu.com/search_result?keyword=%s',
-    icon: faviconApiUrl('xiaohongshu.com'),
+    icon: 'xiaohongshu',
     builtin: true,
     order: 7,
   },
@@ -154,7 +155,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'zhihu',
     name: '知乎',
     urlTemplate: 'https://www.zhihu.com/search?type=content&q=%s',
-    icon: faviconApiUrl('zhihu.com'),
+    icon: 'zhihu',
     builtin: true,
     order: 8,
   },
@@ -162,7 +163,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'douban',
     name: '豆瓣',
     urlTemplate: 'https://www.douban.com/search?q=%s',
-    icon: faviconApiUrl('douban.com'),
+    icon: 'douban',
     builtin: true,
     order: 9,
   },
@@ -170,7 +171,7 @@ export const BUILTIN_ENGINES: SearchEngine[] = [
     id: 'youdao',
     name: '有道词典',
     urlTemplate: 'https://dict.youdao.com/result?word=%s&lang=en',
-    icon: faviconApiUrl('youdao.com'),
+    icon: 'translate',
     builtin: true,
     order: 10,
   },
@@ -199,13 +200,15 @@ export const DEFAULT_ENGINE_ID = 'bing';
  * v6：新增 B站 / 油管两个视频搜索引擎（普通搜索引擎，不提供以图搜图能力）。
  * v7：新增小红书搜索（普通搜索引擎）。
  * v8：新增知乎 / 豆瓣 / 有道词典。
+ * v9：全部内置引擎改用内联品牌图标（不再走远程 favicon），
+ *     修正 DeepSeek / 千问 / B站 / 油管 / 小红书 的图标风格与必应谷歌百度一致。
  *
  * ⚠️ 与 types 里的 SCHEMA_VERSION 是两回事：那个管导入导出文件格式，别混用。
  */
-export const BUILTIN_ENGINE_SYNC_VERSION = 8;
+export const BUILTIN_ENGINE_SYNC_VERSION = 9;
 
 /** UI 允许的引擎数量区间 */
-export const ENGINE_LIMITS = { min: 1, max: 12 } as const;
+export const ENGINE_LIMITS = { min: 1, max: 16 } as const;
 
 // ── 模块 ────────────────────────────────────────────────────
 
@@ -400,6 +403,13 @@ export const DEFAULT_SETTINGS: Settings = {
   layout: DEFAULT_LAYOUT,
   shortcutSize: SHORTCUT_SIZE_RANGE.default,
   shortcutShowNames: true,
+  /**
+   * 是否在引擎按钮上显示名字。
+   *
+   * 默认 false：引擎栏只留图标，按钮更紧凑，与快捷方式图标区的观感一致；
+   * 名字仍然保留在 title / aria-label 里，不影响可访问性与悬停提示。
+   */
+  engineShowNames: false,
   uiRadiusScale: UI_RADIUS_RANGE.default,
   uiGlassBlur: UI_GLASS_BLUR_RANGE.default,
   searchOffset: MODULE_OFFSET_RANGE.default,

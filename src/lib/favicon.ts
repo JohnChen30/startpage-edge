@@ -204,3 +204,38 @@ export function clearFaviconCache(): void {
   }
   memoryCache.clear();
 }
+
+/**
+ * 图片链接可用性探测 —— 给「从链接导入图标」用。
+ *
+ * 判断标准不是 HTTP 状态码，而是**能不能真的解码成一张图**：
+ * 很多图床对 404 也返回 HTML 页面，靠 fetch 状态码判断会把「一个网页」
+ * 当成图标存进去，最后呈现的是一枚破图。
+ *
+ * 用 <img> 而不是 fetch 还有两个好处：
+ *   · 不需要 host_permissions —— <img> 跨域加载图片不受 CORS 限制；
+ *   · 与真正渲染时的加载路径一致，探得到就等于显示得出来。
+ *
+ * 超时给 8s：宁可判定失败让用户换个链接，也不要把对话框挂在那里。
+ */
+export function probeImageUrl(src: string, timeoutMs = 8000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(ok);
+    };
+    // no-referrer：部分图床对来源做防盗链，扩展页的 chrome-extension:// 来源
+    // 反而更容易被拒；去掉 referrer 后命中率更高。
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => done(img.naturalWidth > 0);
+    img.onerror = () => done(false);
+    const timer = setTimeout(() => done(false), timeoutMs);
+    img.src = src;
+  });
+}

@@ -71,6 +71,8 @@ export interface SettingsState {
   setShortcutSize(size: number): Promise<void>;
   /** 全局统一开关：是否显示快捷方式名字 */
   setShortcutShowNames(v: boolean): Promise<void>;
+  /** 全局统一开关：是否在引擎按钮上显示名字 */
+  setEngineShowNames(v: boolean): Promise<void>;
   /** 全局圆角缩放系数（0.5–2.0，1 为基准） */
   setUiRadiusScale(scale: number): Promise<void>;
   /** 全局毛玻璃模糊度（px，0–40，默认 18）；搜索卡片按倍率同步放大 */
@@ -321,6 +323,12 @@ export const settingsStore = createStore<SettingsState>((set, get) => ({
 
   async setShortcutShowNames(shortcutShowNames) {
     const next = { ...get().settings, shortcutShowNames };
+    set({ settings: next });
+    await writeRaw('sync', STORAGE_KEYS.settings, next);
+  },
+
+  async setEngineShowNames(engineShowNames) {
+    const next = { ...get().settings, engineShowNames };
     set({ settings: next });
     await writeRaw('sync', STORAGE_KEYS.settings, next);
   },

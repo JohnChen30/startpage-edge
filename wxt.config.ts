@@ -13,7 +13,7 @@ export default defineConfig({
     short_name: 'JohnChen聚合搜索起始页',
     description:
       '极简立体搜索起始页：多引擎快捷搜索、本地搜索推荐、快捷方式与收藏夹弹窗。数据只存在本地。',
-    version: '0.1.0',
+    version: '0.1.1',
 
     // —— 权限：均为功能性必需 ——
     // bookmarks : 自绘收藏夹弹窗（扩展无法嵌入原生书签 UI，必须用 API 自绘）
